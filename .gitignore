@@ -1,0 +1,21 @@
+# Python 虚拟环境与缓存
+.venv/
+__pycache__/
+*.py[cod]
+*.so
+
+# 密钥与本地配置
+.env
+.streamlit/secrets.toml
+
+# IDE 与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 运行期生成的数据：保留目录占位文件，不提交企业原始文档与向量索引
+vector_db/*
+!vector_db/.gitkeep
+knowledge/*
+!knowledge/企业AI部署规范示例.md
