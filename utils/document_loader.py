@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
@@ -13,6 +14,14 @@ from langchain_core.documents import Document
 logger = logging.getLogger(__name__)
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md", ".markdown"}
+
+
+@dataclass(frozen=True)
+class DocumentLoadResult:
+    """文档解析结果；个别文件失败不会阻塞其他文件入库。"""
+
+    documents: list[Document]
+    failed_files: list[str]
 
 
 def list_knowledge_files(knowledge_dir: Path) -> list[Path]:
@@ -39,12 +48,13 @@ def _load_text_file(file_path: Path) -> list[Document]:
     raise ValueError(f"无法识别文件编码：{file_path.name}") from last_error
 
 
-def load_documents(file_paths: Iterable[Path]) -> list[Document]:
+def load_documents(file_paths: Iterable[Path]) -> DocumentLoadResult:
     """加载文件并补充统一的来源元数据。
 
     单个文件解析失败会记录日志并继续处理其他文件，便于演示现场定位问题。
     """
     all_documents: list[Document] = []
+    failed_files: list[str] = []
 
     for file_path in file_paths:
         suffix = file_path.suffix.lower()
@@ -68,9 +78,13 @@ def load_documents(file_paths: Iterable[Path]) -> list[Document]:
             logger.info("文档加载成功：%s，共 %s 个文本单元", file_path.name, len(documents))
         except Exception as exc:  # 文档可能加密、损坏或编码异常。
             logger.exception("文档加载失败：%s", file_path.name)
-            raise RuntimeError(f"文档“{file_path.name}”解析失败：{exc}") from exc
+            failed_files.append(file_path.name)
+            continue
 
     if not all_documents:
         raise ValueError("未解析到有效文本，请检查上传的文件内容。")
 
-    return all_documents
+    if failed_files:
+        logger.warning("以下文件未能解析：%s", "；".join(failed_files))
+
+    return DocumentLoadResult(documents=all_documents, failed_files=failed_files)

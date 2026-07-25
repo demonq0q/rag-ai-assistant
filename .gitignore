@@ -17,5 +17,7 @@ Thumbs.db
 # 运行期生成的数据：保留目录占位文件，不提交企业原始文档与向量索引
 vector_db/*
 !vector_db/.gitkeep
+vector_db.building/
+vector_db.backup/
 knowledge/*
 !knowledge/企业AI部署规范示例.md

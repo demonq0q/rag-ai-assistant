@@ -89,9 +89,12 @@ EMBEDDING_MODEL=text-embedding-3-small
 CHUNK_SIZE=800
 CHUNK_OVERLAP=120
 TOP_K=4
+REQUEST_TIMEOUT=60
 ```
 
 > `MODEL_NAME` 与 `EMBEDDING_MODEL` 通常不同。更换 DeepSeek、Qwen 或兼容网关时，请按供应商文档分别填写它支持的对话模型和嵌入模型。原生 Anthropic API 不是 OpenAI 兼容接口，需通过兼容网关或改用专用客户端。
+
+也可以启动应用后，在左侧“模型连接”中临时填写第三方 API Key、Base URL、对话模型和 Embedding 模型。该配置只在当前浏览器会话中生效，API Key 不会写入 `.env`、日志或向量库。
 
 ### 3. 启动应用
 
@@ -108,6 +111,8 @@ TOP_K=4
 3. 输入问题：`公司的服务器部署流程是什么？`
 4. 查看模型回答，并展开“参考来源”，展示文件名、页码、命中文本和向量距离。
 5. 上传自己的 PDF、TXT 或 Markdown 后，再点击“构建知识库”即可重新构建索引。
+
+切换 Embedding 模型或服务地址后，应用会要求重新构建知识库，避免不同向量维度或模型空间混用。
 
 ## 实现说明
 

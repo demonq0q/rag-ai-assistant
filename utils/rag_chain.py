@@ -1,4 +1,4 @@
-"""RAG 问答链：检索证据、构造 Prompt、调用大语言模型。"""
+"""RAG 问答链：检索证据、构造 Prompt、调用兼容 OpenAI 的模型服务。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 
-from config import Settings
+from config import Settings, normalize_base_url
 from utils.embedding import create_embeddings, load_vector_store
 
 
@@ -31,13 +31,45 @@ RAG_PROMPT = ChatPromptTemplate.from_messages(
 )
 
 
+def create_chat_model(config: Settings, max_tokens: int | None = None) -> ChatOpenAI:
+    """创建兼容 OpenAI Chat Completions 接口的模型客户端。"""
+    kwargs: dict[str, Any] = {
+        "model": config.model_name,
+        "api_key": config.openai_api_key,
+        "base_url": normalize_base_url(config.openai_base_url),
+        "temperature": 0,
+        "request_timeout": config.request_timeout,
+        "max_retries": 2,
+    }
+    if max_tokens is not None:
+        kwargs["max_tokens"] = max_tokens
+    return ChatOpenAI(**kwargs)
+
+
+def test_provider_connection(config: Settings) -> str:
+    """轻量验证 Embedding 与 Chat 两类第三方接口是否均可访问。
+
+    该操作会产生一次极小的 API 调用费用，不会写入向量库或保存 API Key。
+    """
+    missing = config.validate_model_config()
+    if missing:
+        raise EnvironmentError(f"缺少或无效配置：{', '.join(missing)}")
+
+    create_embeddings(config).embed_query("连接测试")
+    response = create_chat_model(config, max_tokens=8).invoke("请只回复：OK")
+    content = str(response.content).strip()
+    return content or "连接成功"
+
+
 def _format_context(matches: list[tuple[Any, float]]) -> str:
     """为模型组织带有来源标识的上下文。"""
     context_blocks = []
     for index, (document, _) in enumerate(matches, start=1):
         source = document.metadata.get("source", "未知来源")
         page = document.metadata.get("page", "-")
-        context_blocks.append(f"[资料 {index} | 文件：{source} | 页码：{page}]\n{document.page_content}")
+        context_blocks.append(
+            f"[资料 {index} | 文件：{source} | 页码：{page}]\n{document.page_content}"
+        )
     return "\n\n".join(context_blocks)
 
 
@@ -49,25 +81,19 @@ def ask_question(question: str, config: Settings, top_k: int | None = None) -> d
 
     missing = config.validate_model_config()
     if missing:
-        raise EnvironmentError(f"缺少环境变量：{', '.join(missing)}")
+        raise EnvironmentError(f"缺少或无效配置：{', '.join(missing)}")
 
     k = top_k or config.top_k
     if k <= 0:
         raise ValueError("Top-K 必须大于 0。")
 
     embeddings = create_embeddings(config)
-    vector_store = load_vector_store(embeddings, config.vector_db_dir)
+    vector_store = load_vector_store(embeddings, config.vector_db_dir, config)
     matches = vector_store.similarity_search_with_score(question, k=k)
     if not matches:
         return {"answer": "知识库中未找到足够依据。", "sources": []}
 
-    llm = ChatOpenAI(
-        model=config.model_name,
-        api_key=config.openai_api_key,
-        base_url=config.openai_base_url.rstrip("/"),
-        temperature=0,
-    )
-    chain = RAG_PROMPT | llm | StrOutputParser()
+    chain = RAG_PROMPT | create_chat_model(config) | StrOutputParser()
     answer = chain.invoke({"context": _format_context(matches), "question": question})
 
     sources = [
